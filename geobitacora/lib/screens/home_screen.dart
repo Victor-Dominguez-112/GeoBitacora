@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/field_evidence.dart';
 import '../providers/evidence_provider.dart';
+import '../services/preferences_service.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -11,14 +12,31 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  final PreferencesService _prefsService = PreferencesService();
   String _inspectorName = 'Cargando...';
   bool _onlyUrgent = false;
 
   final List<Map<String, Object>> _categories = const [
-    {'name': 'Infraestructura', 'icon': Icons.construction, 'color': Colors.orange},
-    {'name': 'Seguridad', 'icon': Icons.security, 'color': Colors.redAccent},
-    {'name': 'Servicios', 'icon': Icons.electrical_services, 'color': Colors.blue},
-    {'name': 'Otro', 'icon': Icons.assignment, 'color': Colors.teal},
+    {
+      'name': 'Infraestructura',
+      'icon': Icons.construction,
+      'color': Colors.orange,
+    },
+    {
+      'name': 'Seguridad',
+      'icon': Icons.security,
+      'color': Colors.redAccent,
+    },
+    {
+      'name': 'Servicios',
+      'icon': Icons.electrical_services,
+      'color': Colors.blue,
+    },
+    {
+      'name': 'Otro',
+      'icon': Icons.assignment,
+      'color': Colors.teal,
+    },
   ];
 
   @override
@@ -28,7 +46,9 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _loadInspectorName() async {
+    final name = await _prefsService.getInspectorName();
     if (!mounted) return;
+    setState(() => _inspectorName = name);
   }
 
   Future<void> _editInspectorDialog() async {
@@ -52,6 +72,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ElevatedButton(
             onPressed: () async {
               if (controller.text.trim().isNotEmpty) {
+                await _prefsService.saveInspectorName(controller.text);
                 await _loadInspectorName();
               }
               if (context.mounted) Navigator.pop(context);
@@ -61,6 +82,28 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ),
     );
+  }
+
+  Future<bool> _confirmSwipeDelete(FieldEvidence item) async {
+    final bool? result = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Eliminar reporte'),
+        content: Text('¿Deseas eliminar "${item.title}"?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Eliminar'),
+          ),
+        ],
+      ),
+    );
+    return result ?? false;
   }
 
   @override
@@ -81,7 +124,6 @@ class _HomeScreenState extends State<HomeScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // STACK: Encabezado superpuesto con persistencia en SharedPreferences
             Stack(
               children: [
                 Container(
@@ -114,7 +156,10 @@ class _HomeScreenState extends State<HomeScreen> {
                       const SizedBox(height: 8),
                       Text(
                         'Reportes totales: ${provider.evidences.length}  |  Urgentes: ${provider.urgentCount}',
-                        style: const TextStyle(color: Colors.white, fontSize: 13),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                        ),
                       ),
                     ],
                   ),
@@ -131,8 +176,6 @@ class _HomeScreenState extends State<HomeScreen> {
               ],
             ),
             const SizedBox(height: 20),
-
-            // GRIDVIEW: Categorías de reporte (2x2)
             const Text(
               'Categorías de Inspección',
               style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
@@ -142,12 +185,12 @@ class _HomeScreenState extends State<HomeScreen> {
               crossAxisCount: 2,
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
-              childAspectRatio: 2.6,
+              childAspectRatio: 2.7,
               crossAxisSpacing: 10,
               mainAxisSpacing: 10,
               children: _categories.map((cat) {
                 return Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
                   decoration: BoxDecoration(
                     color: (cat['color'] as Color).withAlpha(30),
                     borderRadius: BorderRadius.circular(12),
@@ -155,12 +198,21 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   child: Row(
                     children: [
-                      Icon(cat['icon'] as IconData, color: cat['color'] as Color),
+                      Icon(
+                        cat['icon'] as IconData,
+                        color: cat['color'] as Color,
+                        size: 20,
+                      ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           cat['name'] as String,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ],
@@ -169,29 +221,22 @@ class _HomeScreenState extends State<HomeScreen> {
               }).toList(),
             ),
             const SizedBox(height: 20),
-
-            // Control de filtro local con setState
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
-                  'Evidencias Registradas',
-                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                const Expanded(
+                  child: Text(
+                    'Evidencias Registradas',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  ),
                 ),
-                Row(
-                  children: [
-                    const Text('Solo urgentes'),
-                    Switch(
-                      value: _onlyUrgent,
-                      onChanged: (val) => setState(() => _onlyUrgent = val),
-                    ),
-                  ],
+                const Text('Solo urgentes', style: TextStyle(fontSize: 13)),
+                Switch(
+                  value: _onlyUrgent,
+                  onChanged: (val) => setState(() => _onlyUrgent = val),
                 ),
               ],
             ),
             const SizedBox(height: 8),
-
-            // LISTVIEW: Lista dinámica conectada a Provider
             if (displayedList.isEmpty)
               Container(
                 width: double.infinity,
@@ -219,39 +264,64 @@ class _HomeScreenState extends State<HomeScreen> {
                 itemCount: displayedList.length,
                 itemBuilder: (context, index) {
                   final item = displayedList[index];
-                  return Card(
-                    margin: const EdgeInsets.only(bottom: 10),
-                    child: ListTile(
-                      // ANIMACIÓN HERO: Transición fluida de la imagen al detalle
-                      leading: Hero(
-                        tag: 'evidence_${item.id}',
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
-                          child: Image.memory(
-                            item.imageBytes,
-                            width: 56,
-                            height: 56,
-                            fit: BoxFit.cover,
+                  return Dismissible(
+                    key: ValueKey(item.id),
+                    direction: DismissDirection.endToStart,
+                    confirmDismiss: (_) => _confirmSwipeDelete(item),
+                    onDismissed: (_) {
+                      context.read<EvidenceProvider>().deleteEvidence(item.id);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Reporte eliminado.')),
+                      );
+                    },
+                    background: Container(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.only(right: 20),
+                      alignment: Alignment.centerRight,
+                      decoration: BoxDecoration(
+                        color: Colors.redAccent,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(Icons.delete, color: Colors.white),
+                    ),
+                    child: Card(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      child: ListTile(
+                        leading: Hero(
+                          tag: 'evidence_${item.id}',
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: Image.memory(
+                              item.imageBytes,
+                              width: 56,
+                              height: 56,
+                              fit: BoxFit.cover,
+                            ),
                           ),
                         ),
+                        title: Text(
+                          item.title,
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        subtitle: Text(
+                          '${item.category} • ${item.weatherSummary}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        trailing: item.isUrgent
+                            ? const Icon(
+                                Icons.warning_amber_rounded,
+                                color: Colors.red,
+                              )
+                            : const Icon(Icons.chevron_right),
+                        onTap: () {
+                          Navigator.pushNamed(
+                            context,
+                            '/detalle',
+                            arguments: item,
+                          );
+                        },
                       ),
-                      title: Text(
-                        item.title,
-                        style: const TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                      subtitle: Text(
-                        '${item.category} • Lat: ${item.latitude.toStringAsFixed(3)}',
-                      ),
-                      trailing: item.isUrgent
-                          ? const Icon(Icons.warning_amber_rounded, color: Colors.red)
-                          : const Icon(Icons.chevron_right),
-                      onTap: () {
-                        Navigator.pushNamed(
-                          context,
-                          '/detalle',
-                          arguments: item,
-                        );
-                      },
                     ),
                   );
                 },

@@ -16,7 +16,9 @@ class GeoBitacoraApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => EvidenceProvider()),
+        ChangeNotifierProvider(
+          create: (_) => EvidenceProvider()..loadEvidences(),
+        ),
       ],
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
